@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reading Pulse</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f3ee;color:#20342e;font:16px/1.5 system-ui,sans-serif}main{max-width:960px;margin:auto;padding:48px 24px}header{border-bottom:1px solid #c7d0c7;padding-bottom:24px}.eyebrow{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#526a5f;font-weight:700}h1{font:clamp(42px,7vw,76px)/1.05 Georgia,serif;margin:12px 0}h2{font:30px Georgia,serif}p{margin:8px 0}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:24px 0}.stat,article,form{background:#fffdf8;border:1px solid #d5d9cf;border-radius:14px;padding:20px}.stat strong{display:block;font:36px Georgia,serif}.layout{display:grid;grid-template-columns:2fr 1fr;gap:24px;align-items:start}article{margin-bottom:12px}article h3{margin:0;font:24px Georgia,serif}label{display:block;font-size:13px;font-weight:650;margin:10px 0 4px}input,button{font:inherit;border-radius:8px;padding:9px 12px}input{width:100%;border:1px solid #aab8ad;background:white;color:inherit}button{border:0;background:#245b45;color:white;cursor:pointer;margin-top:10px}progress{width:100%;accent-color:#387657}small{color:#526a5f}#error{color:#9b3025}form h2{margin-top:0}@media(max-width:650px){.layout{grid-template-columns:1fr}.stat{padding:12px}main{padding:24px 14px}}
+</style>
+</head>
+<body><main>
+<header><div class="eyebrow">Personal library / Dashboard</div><h1>Reading Pulse</h1><p>Keep track of your books, one page at a time.</p></header>
+<section class="stats" aria-label="Reading statistics">
+<div class="stat"><small>Books</small><strong id="count">0</strong></div>
+<div class="stat"><small>Finished</small><strong id="finished">0</strong></div>
+<div class="stat"><small>Pages read</small><strong id="pages">0</strong></div>
+</section>
+<div class="layout"><section><h2>Your shelf</h2><div id="shelf"></div></section>
+<form id="add"><h2>Add a book</h2><label for="title">Title</label><input id="title" required maxlength="200">
+<label for="author">Author</label><input id="author" required maxlength="200">
+<label for="length">Page count</label><input id="length" type="number" min="1" max="100000" required>
+<button>Add to shelf</button></form></div><p id="error" role="alert"></p>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+async function request(path,method,body){
+ const r=await fetch(path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+ const data=await r.json();if(!r.ok)throw Error(data.error||'Request failed');return data;
+}
+function node(tag,txt){const n=document.createElement(tag);n.textContent=txt;return n}
+async function refresh(){
+ const books=await request('/api/books','GET');
+ el('count').textContent=books.length;
+ el('finished').textContent=books.filter(b=>b.progress===b.pages).length;
+ el('pages').textContent=books.reduce((s,b)=>s+b.progress,0);
+ const shelf=el('shelf');shelf.replaceChildren();
+ if(!books.length)shelf.append(node('p','Your shelf is empty. Add your first book to begin.'));
+ for(const b of books){
+  const card=document.createElement('article');card.append(node('h3',b.title),node('small',b.author));
+  const bar=document.createElement('progress');bar.max=b.pages;bar.value=b.progress;card.append(bar,node('p',b.progress+' / '+b.pages+' pages'));
+  const form=document.createElement('form');form.style.padding='0';form.style.border='0';
+  const input=document.createElement('input');input.type='number';input.min=0;input.max=b.pages;input.value=b.progress;input.required=true;input.setAttribute('aria-label','Pages read for '+b.title);
+  const button=node('button','Update progress');form.append(input,button);
+  form.onsubmit=async e=>{e.preventDefault();try{await request('/api/books/'+b.id,'PATCH',{progress:Number(input.value)});el('error').textContent='';await refresh()}catch(err){el('error').textContent=err.message}};
+  card.append(form);shelf.append(card);
+ }
+}
+el('add').onsubmit=async e=>{e.preventDefault();try{await request('/api/books','POST',{title:el('title').value,author:el('author').value,pages:Number(el('length').value)});e.target.reset();el('error').textContent='';await refresh()}catch(err){el('error').textContent=err.message}};
+refresh().catch(err=>el('error').textContent=err.message);
+</script>
+</body></html>
