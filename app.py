@@ -4,7 +4,7 @@ import sqlite3
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 ROOT = Path(__file__).resolve().parent
 DB = ROOT / "reading.sqlite3"
@@ -21,9 +21,22 @@ def connect(path):
     return db
 
 
-def list_books(path):
+def list_books(path, query="", status="all"):
+    if status not in {"all", "unread", "reading", "finished"}:
+        raise ValueError("Status must be all, unread, reading, or finished")
+    if not isinstance(query, str) or len(query) > 200:
+        raise ValueError("Search must contain at most 200 characters")
+    query = query.strip().casefold()
+    conditions = {
+        "all": lambda book: True,
+        "unread": lambda book: book["progress"] == 0,
+        "reading": lambda book: 0 < book["progress"] < book["pages"],
+        "finished": lambda book: book["progress"] == book["pages"],
+    }
     with closing(connect(path)) as db:
-        return [dict(row) for row in db.execute("SELECT * FROM books ORDER BY id DESC")]
+        books = [dict(row) for row in db.execute("SELECT * FROM books ORDER BY id DESC")]
+    return [book for book in books if conditions[status](book)
+            and (not query or query in book["title"].casefold() or query in book["author"].casefold())]
 
 
 def add_book(path, data):
@@ -67,9 +80,15 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        path = urlparse(self.path).path
+        url = urlparse(self.path)
+        path = url.path
         if path == "/api/books":
-            return self.respond(200, list_books(DB))
+            params = parse_qs(url.query, keep_blank_values=True)
+            try:
+                books = list_books(DB, params.get("q", [""])[0], params.get("status", ["all"])[0])
+            except ValueError as exc:
+                return self.respond(400, {"error": str(exc)})
+            return self.respond(200, books)
         if path == "/":
             body = (ROOT / "static" / "index.html").read_bytes()
             self.send_response(200)

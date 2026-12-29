@@ -14,7 +14,14 @@
 <div class="stat"><small>Finished</small><strong id="finished">0</strong></div>
 <div class="stat"><small>Pages read</small><strong id="pages">0</strong></div>
 </section>
-<div class="layout"><section><h2>Your shelf</h2><div id="shelf"></div></section>
+<div class="layout"><section><h2>Your shelf</h2>
+<form id="filters" style="margin-bottom:16px">
+<label for="search">Search title or author</label><input id="search" maxlength="200" type="search">
+<label for="status">Reading status</label>
+<select id="status" style="width:100%;padding:9px;font:inherit;border-radius:8px;border:1px solid #aab8ad">
+<option value="all">All books</option><option value="unread">Unread</option>
+<option value="reading">Reading</option><option value="finished">Finished</option>
+</select><button>Apply filters</button></form><div id="shelf"></div></section>
 <form id="add"><h2>Add a book</h2><label for="title">Title</label><input id="title" required maxlength="200">
 <label for="author">Author</label><input id="author" required maxlength="200">
 <label for="length">Page count</label><input id="length" type="number" min="1" max="100000" required>
@@ -29,12 +36,14 @@ async function request(path,method,body){
 function node(tag,txt){const n=document.createElement(tag);n.textContent=txt;return n}
 async function refresh(){
  const books=await request('/api/books','GET');
+ const params=new URLSearchParams({q:el('search').value,status:el('status').value});
+ const visible=await request('/api/books?'+params,'GET');
  el('count').textContent=books.length;
  el('finished').textContent=books.filter(b=>b.progress===b.pages).length;
  el('pages').textContent=books.reduce((s,b)=>s+b.progress,0);
  const shelf=el('shelf');shelf.replaceChildren();
- if(!books.length)shelf.append(node('p','Your shelf is empty. Add your first book to begin.'));
- for(const b of books){
+ if(!visible.length)shelf.append(node('p',books.length?'No books match these filters.':'Your shelf is empty. Add your first book to begin.'));
+ for(const b of visible){
   const card=document.createElement('article');card.append(node('h3',b.title),node('small',b.author));
   const bar=document.createElement('progress');bar.max=b.pages;bar.value=b.progress;card.append(bar,node('p',b.progress+' / '+b.pages+' pages'));
   const form=document.createElement('form');form.style.padding='0';form.style.border='0';
@@ -44,6 +53,7 @@ async function refresh(){
   card.append(form);shelf.append(card);
  }
 }
+el('filters').onsubmit=async e=>{e.preventDefault();try{el('error').textContent='';await refresh()}catch(err){el('error').textContent=err.message}};
 el('add').onsubmit=async e=>{e.preventDefault();try{await request('/api/books','POST',{title:el('title').value,author:el('author').value,pages:Number(el('length').value)});e.target.reset();el('error').textContent='';await refresh()}catch(err){el('error').textContent=err.message}};
 refresh().catch(err=>el('error').textContent=err.message);
 </script>

@@ -20,6 +20,12 @@ Open http://127.0.0.1:8000. The app creates `reading.sqlite3` beside the source 
 | POST | /api/books | `{"title":"Atlas","author":"A. Reader","pages":120}` | Created book |
 | PATCH | /api/books/{id} | `{"progress":80}` | Updated book |
 
+The list endpoint accepts optional `q` and `status` query parameters.
+Search matches titles and authors without regard to case. Status can be
+`all`, `unread`, `reading`, or `finished`. For example,
+`/api/books?q=atlas&status=reading` returns matching books in progress.
+The dashboard includes the same filters. Statistics always cover the full shelf.
+
 Invalid input returns HTTP 400. Unknown book IDs return HTTP 404.
 
 ## Tests
